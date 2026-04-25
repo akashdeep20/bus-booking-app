@@ -1,0 +1,1397 @@
+import { useState, useEffect, useRef } from "react";
+
+/* ═══════════════════════════════════════════════════════════════
+   BUSGO — Production-Ready Bus Booking Platform
+   Pages: Home → Results → Seats → Checkout → Confirmation
+          + Auth Modal + User Profile + Operator Dashboard hint
+═══════════════════════════════════════════════════════════════ */
+
+// ── Google Fonts ──────────────────────────────────────────────
+const FontLink = () => (
+  <style>{`
+    @import url('https://fonts.googleapis.com/css2?family=Syne:wght@700;800;900&family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap');
+    *{box-sizing:border-box;margin:0;padding:0}
+    ::-webkit-scrollbar{width:6px}::-webkit-scrollbar-track{background:#0f1117}::-webkit-scrollbar-thumb{background:#2a3347;border-radius:4px}
+    input[type=date]::-webkit-calendar-picker-indicator{filter:invert(0.5)}
+    @keyframes fadeUp{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
+    @keyframes pulse{0%,100%{opacity:1}50%{opacity:0.5}}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    @keyframes shimmer{0%{background-position:-400px 0}100%{background-position:400px 0}}
+    @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+    @keyframes slideIn{from{transform:translateX(100%);opacity:0}to{transform:translateX(0);opacity:1}}
+    .fadeUp{animation:fadeUp 0.5s ease both}
+    .a1{animation-delay:0.05s}.a2{animation-delay:0.1s}.a3{animation-delay:0.15s}.a4{animation-delay:0.2s}.a5{animation-delay:0.25s}.a6{animation-delay:0.3s}
+    .float{animation:float 3s ease-in-out infinite}
+    .hover-lift{transition:transform 0.2s,box-shadow 0.2s}.hover-lift:hover{transform:translateY(-3px);box-shadow:0 12px 40px rgba(0,0,0,0.4)}
+    .btn-shine{position:relative;overflow:hidden}.btn-shine::after{content:'';position:absolute;top:0;left:-100%;width:100%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,0.15),transparent);transition:left 0.4s}.btn-shine:hover::after{left:100%}
+  `}</style>
+);
+
+// ── Design Tokens ─────────────────────────────────────────────
+const C = {
+  bg: "#080C14", bg2: "#0D1220", bg3: "#111827", card: "#131C2E",
+  border: "#1E2D45", border2: "#243352",
+  accent: "#F97316", accent2: "#FB923C", accentDim: "#F9731620",
+  blue: "#3B82F6", blueDim: "#3B82F620",
+  green: "#10B981", greenDim: "#10B98120",
+  red: "#EF4444",
+  text: "#F8FAFC", text2: "#94A3B8", text3: "#64748B",
+  grad: "linear-gradient(135deg, #F97316, #EF4444)",
+  gradBlue: "linear-gradient(135deg, #3B82F6, #6366F1)",
+  gradCard: "linear-gradient(145deg, #131C2E, #0D1220)",
+};
+const F = { head: "'Syne', sans-serif", body: "'Outfit', sans-serif", mono: "'JetBrains Mono', monospace" };
+
+// ── Mock Data ─────────────────────────────────────────────────
+const CITIES = ["Bengaluru","Chennai","Mumbai","Hyderabad","Delhi","Pune","Kolkata","Ahmedabad","Jaipur","Coimbatore","Kochi","Nagpur","Surat","Visakhapatnam","Indore"];
+
+const BUSES = [
+  { id:1, operator:"VRL Travels", logo:"🚌", type:"Volvo Multi-Axle AC Sleeper", dep:"21:30", arr:"06:00", dur:"8h 30m", price:899, rating:4.7, reviews:2341, seats:40, booked:[3,7,12,15,22,31,8,19], amenities:["WiFi","USB Charging","Blanket","Water Bottle","Movie"], color:"#3B82F6" },
+  { id:2, operator:"SRS Travels", logo:"🚍", type:"AC Seater / Sleeper (2+1)", dep:"20:00", arr:"05:30", dur:"9h 30m", price:749, rating:4.4, reviews:1876, seats:36, booked:[1,5,9,14,20,27,33], amenities:["WiFi","USB Charging","Water Bottle"], color:"#10B981" },
+  { id:3, operator:"KSRTC Airavat", logo:"🚎", type:"Club Class AC Sleeper", dep:"22:15", arr:"07:00", dur:"8h 45m", price:1099, rating:4.8, reviews:3102, seats:30, booked:[2,6,11,16,24,28], amenities:["WiFi","USB Charging","Blanket","Water Bottle","Snacks","Movie"], color:"#F97316" },
+  { id:4, operator:"Orange Travels", logo:"🚐", type:"AC Seater (2+2)", dep:"18:00", arr:"04:30", dur:"10h 30m", price:549, rating:4.1, reviews:987, seats:44, booked:[4,8,13,18,25,32,38], amenities:["USB Charging","Water Bottle"], color:"#8B5CF6" },
+  { id:5, operator:"Patel Travels", logo:"🚌", type:"Non-AC Sleeper", dep:"19:30", arr:"05:00", dur:"9h 30m", price:399, rating:3.9, reviews:654, seats:40, booked:[3,9,15,21,27,35], amenities:["Water Bottle"], color:"#EC4899" },
+];
+
+const POPULAR_ROUTES = [
+  { from:"Bengaluru", to:"Chennai", buses:47, price:399, time:"6h", img:"🏙️" },
+  { from:"Mumbai", to:"Pune", buses:89, price:249, time:"3h", img:"🌆" },
+  { from:"Delhi", to:"Jaipur", buses:63, price:349, time:"5h", img:"🏰" },
+  { from:"Hyderabad", to:"Vijayawada", buses:38, price:299, time:"4h", img:"🌉" },
+  { from:"Bengaluru", to:"Goa", buses:52, price:799, time:"9h", img:"🏖️" },
+  { from:"Chennai", to:"Coimbatore", buses:71, price:449, time:"5h", img:"🌿" },
+];
+
+const OPERATORS = [
+  { name:"VRL Travels", routes:320, rating:4.7, icon:"🔵" },
+  { name:"KSRTC", routes:890, rating:4.8, icon:"🟠" },
+  { name:"SRS Travels", routes:210, rating:4.4, icon:"🟢" },
+  { name:"Orange Travels", routes:175, rating:4.1, icon:"🟣" },
+  { name:"Patel Travels", routes:140, rating:3.9, icon:"🔴" },
+  { name:"IntrCity SmartBus", routes:95, rating:4.6, icon:"🟡" },
+];
+
+const TESTIMONIALS = [
+  { name:"Priya Sharma", city:"Bengaluru", text:"Booked Bengaluru to Chennai in under 2 minutes. The seat selection UI is the best I've used!", rating:5, avatar:"👩" },
+  { name:"Rahul Mehta", city:"Mumbai", text:"Instant ticket on WhatsApp and email. Never missed a bus again thanks to real-time tracking.", rating:5, avatar:"👨" },
+  { name:"Ananya Krishnan", city:"Chennai", text:"10+ bookings and every single one was smooth. The refund process is also surprisingly quick.", rating:4, avatar:"👩‍💼" },
+];
+
+// ── Utility Components ────────────────────────────────────────
+const Chip = ({ children, color = C.accent, dim = C.accentDim, small }) => (
+  <span style={{ display:"inline-flex", alignItems:"center", gap:4, fontSize: small?10:11, fontWeight:700, padding: small?"2px 8px":"4px 10px", borderRadius:99, background:dim, color, border:`1px solid ${color}30`, fontFamily:F.body, letterSpacing:"0.04em" }}>
+    {children}
+  </span>
+);
+
+const StarRow = ({ rating, count }) => (
+  <div style={{ display:"flex", alignItems:"center", gap:5 }}>
+    <div style={{ display:"flex", gap:1 }}>
+      {[1,2,3,4,5].map(i => (
+        <svg key={i} width="12" height="12" viewBox="0 0 20 20" fill={i <= Math.round(rating) ? "#F59E0B" : "#1E2D45"}>
+          <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/>
+        </svg>
+      ))}
+    </div>
+    <span style={{ fontSize:12, color:C.text2, fontFamily:F.body }}>{rating} {count && `(${count.toLocaleString()})`}</span>
+  </div>
+);
+
+const Spinner = () => (
+  <div style={{ width:32, height:32, borderRadius:"50%", border:`3px solid ${C.border}`, borderTopColor:C.accent, animation:"spin 0.8s linear infinite" }} />
+);
+
+const Input = ({ label, value, onChange, type="text", placeholder, icon, options }) => (
+  <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
+    <label style={{ fontSize:11, fontWeight:700, color:C.text3, letterSpacing:"0.1em", textTransform:"uppercase", fontFamily:F.body }}>{label}</label>
+    {options ? (
+      <select value={value} onChange={e=>onChange(e.target.value)} style={{ background:C.bg3, border:`1.5px solid ${C.border}`, borderRadius:10, padding:"12px 14px", color:C.text, fontSize:14, fontFamily:F.body, outline:"none", cursor:"pointer" }}>
+        {options.map(o=><option key={o} value={o}>{o}</option>)}
+      </select>
+    ) : (
+      <div style={{ position:"relative" }}>
+        {icon && <span style={{ position:"absolute", left:12, top:"50%", transform:"translateY(-50%)", fontSize:16 }}>{icon}</span>}
+        <input type={type} value={value} onChange={e=>onChange(e.target.value)} placeholder={placeholder}
+          style={{ width:"100%", background:C.bg3, border:`1.5px solid ${C.border}`, borderRadius:10, padding:`12px 14px 12px ${icon?"40px":"14px"}`, color:C.text, fontSize:14, fontFamily:F.body, outline:"none" }} />
+      </div>
+    )}
+  </div>
+);
+
+const Btn = ({ children, onClick, variant="primary", size="md", disabled, loading, style:sx }) => {
+  const base = { fontFamily:F.body, fontWeight:700, border:"none", cursor:disabled||loading?"not-allowed":"pointer", borderRadius:10, display:"inline-flex", alignItems:"center", justifyContent:"center", gap:8, transition:"all 0.2s", opacity:disabled?0.5:1, ...sx };
+  const sizes = { sm:{padding:"8px 16px",fontSize:13}, md:{padding:"12px 24px",fontSize:14}, lg:{padding:"15px 32px",fontSize:15}, xl:{padding:"18px 40px",fontSize:16} };
+  const variants = {
+    primary: { background:C.grad, color:"white", boxShadow:"0 4px 20px rgba(249,115,22,0.3)" },
+    secondary: { background:C.card, color:C.text, border:`1.5px solid ${C.border}` },
+    ghost: { background:"transparent", color:C.text2, border:`1.5px solid ${C.border2}` },
+    blue: { background:C.gradBlue, color:"white", boxShadow:"0 4px 20px rgba(59,130,246,0.3)" },
+    green: { background:"linear-gradient(135deg,#10B981,#059669)", color:"white", boxShadow:"0 4px 20px rgba(16,185,129,0.3)" },
+  };
+  return (
+    <button className="btn-shine" onClick={!disabled&&!loading?onClick:undefined} style={{ ...base, ...sizes[size], ...variants[variant] }}>
+      {loading ? <Spinner /> : children}
+    </button>
+  );
+};
+
+// ── Navbar ─────────────────────────────────────────────────────
+function Navbar({ page, setPage, user, setUser, setAuthOpen }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  return (
+    <nav style={{ position:"sticky", top:0, zIndex:100, background:"rgba(8,12,20,0.92)", backdropFilter:"blur(20px)", borderBottom:`1px solid ${C.border}`, padding:"0 24px" }}>
+      <div style={{ maxWidth:1200, margin:"0 auto", display:"flex", alignItems:"center", height:64, gap:24 }}>
+        {/* Logo */}
+        <div onClick={()=>setPage("home")} style={{ cursor:"pointer", display:"flex", alignItems:"center", gap:8 }}>
+          <div style={{ width:36, height:36, borderRadius:10, background:C.grad, display:"flex", alignItems:"center", justifyContent:"center", fontSize:18 }}>🚌</div>
+          <span style={{ fontFamily:F.head, fontWeight:900, fontSize:22, background:C.grad, WebkitBackgroundClip:"text", WebkitTextFillColor:"transparent" }}>BusGo</span>
+        </div>
+
+        {/* Nav links */}
+        <div style={{ display:"flex", gap:4, marginLeft:8, flex:1 }}>
+          {[["home","Home"],["results","Bus Routes"],["operators","Operators"]].map(([p,label])=>(
+            <button key={p} onClick={()=>setPage(p)} style={{ background:"transparent", border:"none", cursor:"pointer", padding:"8px 14px", borderRadius:8, color: page===p ? C.accent : C.text2, fontFamily:F.body, fontWeight:600, fontSize:14, transition:"all 0.15s", borderBottom: page===p ? `2px solid ${C.accent}` : "2px solid transparent" }}>
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {/* Right */}
+        <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+          {user ? (
+            <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+              <button onClick={()=>setPage("profile")} style={{ display:"flex", alignItems:"center", gap:8, background:C.card, border:`1px solid ${C.border}`, borderRadius:99, padding:"6px 14px 6px 6px", cursor:"pointer" }}>
+                <div style={{ width:30, height:30, borderRadius:"50%", background:C.grad, display:"flex", alignItems:"center", justifyContent:"center", fontSize:14 }}>{user.avatar}</div>
+                <span style={{ color:C.text, fontFamily:F.body, fontWeight:600, fontSize:13 }}>{user.name.split(" ")[0]}</span>
+              </button>
+            </div>
+          ) : (
+            <>
+              <Btn size="sm" variant="ghost" onClick={()=>setAuthOpen("signin")}>Sign In</Btn>
+              <Btn size="sm" variant="primary" onClick={()=>setAuthOpen("signup")}>Sign Up</Btn>
+            </>
+          )}
+        </div>
+      </div>
+    </nav>
+  );
+}
+
+// ══════════════════════════════════════════════════════════════
+// PAGE 1: HOME
+// ══════════════════════════════════════════════════════════════
+function PageHome({ setPage, setSearch }) {
+  const [from, setFrom] = useState("Bengaluru");
+  const [to, setTo] = useState("Chennai");
+  const [date, setDate] = useState("2026-04-25");
+  const [passengers, setPassengers] = useState("1");
+
+  const swap = () => { const t=from; setFrom(to); setTo(t); };
+
+  const handleSearch = () => {
+    setSearch({ from, to, date, passengers });
+    setPage("results");
+  };
+
+  return (
+    <div style={{ background:C.bg, minHeight:"100vh" }}>
+      {/* ── Hero ── */}
+      <div style={{ position:"relative", background:`radial-gradient(ellipse 80% 60% at 50% -10%, #F9731615 0%, transparent 70%), ${C.bg}`, padding:"80px 24px 60px", overflow:"hidden" }}>
+        {/* BG decoration */}
+        <div style={{ position:"absolute", inset:0, backgroundImage:`radial-gradient(${C.border} 1px, transparent 1px)`, backgroundSize:"40px 40px", opacity:0.3 }} />
+        <div style={{ position:"absolute", top:"-20%", right:"-10%", width:500, height:500, borderRadius:"50%", background:"radial-gradient(circle, #F9731608, transparent 70%)", pointerEvents:"none" }} />
+
+        <div style={{ maxWidth:1200, margin:"0 auto", position:"relative" }}>
+          <div className="fadeUp" style={{ textAlign:"center", marginBottom:48 }}>
+            <Chip>🇮🇳 India's Smartest Bus Booking</Chip>
+            <h1 style={{ fontFamily:F.head, fontWeight:900, fontSize:"clamp(36px,6vw,72px)", lineHeight:1.05, marginTop:16, color:C.text }}>
+              Your Journey,{" "}
+              <span style={{ background:C.grad, WebkitBackgroundClip:"text", WebkitTextFillColor:"transparent" }}>
+                Your Way
+              </span>
+            </h1>
+            <p style={{ fontFamily:F.body, fontSize:18, color:C.text2, marginTop:16, maxWidth:500, margin:"16px auto 0" }}>
+              Book bus tickets across 5,000+ routes. Instant confirmation, live tracking, and hassle-free travel.
+            </p>
+          </div>
+
+          {/* Search Box */}
+          <div className="fadeUp a2" style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:20, padding:28, boxShadow:"0 24px 80px rgba(0,0,0,0.5)", maxWidth:900, margin:"0 auto" }}>
+            <div style={{ display:"grid", gridTemplateColumns:"1fr auto 1fr 1fr 1fr", gap:16, alignItems:"end" }}>
+              {/* From */}
+              <Input label="From" value={from} onChange={setFrom} icon="📍" placeholder="Departure city" />
+
+              {/* Swap */}
+              <button onClick={swap} style={{ width:40, height:40, borderRadius:"50%", background:C.bg3, border:`1.5px solid ${C.border}`, cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", fontSize:18, marginBottom:0, transition:"transform 0.3s" }}
+                onMouseOver={e=>e.target.style.transform="rotate(180deg)"} onMouseOut={e=>e.target.style.transform="rotate(0deg)"}>
+                ⇄
+              </button>
+
+              {/* To */}
+              <Input label="To" value={to} onChange={setTo} icon="📍" placeholder="Destination city" />
+
+              {/* Date */}
+              <Input label="Date" value={date} onChange={setDate} type="date" icon="📅" />
+
+              {/* Passengers */}
+              <Input label="Passengers" value={passengers} onChange={setPassengers} options={["1","2","3","4","5","6"]} />
+            </div>
+
+            <div style={{ marginTop:20, display:"flex", justifyContent:"center" }}>
+              <Btn size="lg" variant="primary" onClick={handleSearch} style={{ minWidth:220 }}>
+                🔍 Search Buses
+              </Btn>
+            </div>
+          </div>
+
+          {/* Stats */}
+          <div className="fadeUp a3" style={{ display:"flex", justifyContent:"center", gap:48, marginTop:40 }}>
+            {[["5,000+","Routes"],["2M+","Happy Travellers"],["500+","Bus Operators"],["4.8★","Avg Rating"]].map(([v,l])=>(
+              <div key={l} style={{ textAlign:"center" }}>
+                <div style={{ fontFamily:F.head, fontWeight:800, fontSize:26, background:C.grad, WebkitBackgroundClip:"text", WebkitTextFillColor:"transparent" }}>{v}</div>
+                <div style={{ fontFamily:F.body, fontSize:13, color:C.text3, marginTop:2 }}>{l}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* ── Popular Routes ── */}
+      <section style={{ padding:"64px 24px", maxWidth:1200, margin:"0 auto" }}>
+        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:32 }}>
+          <div>
+            <h2 style={{ fontFamily:F.head, fontWeight:800, fontSize:32, color:C.text }}>Popular Routes</h2>
+            <p style={{ fontFamily:F.body, color:C.text2, marginTop:4 }}>Most booked routes this week</p>
+          </div>
+          <Btn variant="ghost" size="sm" onClick={()=>setPage("results")}>View All →</Btn>
+        </div>
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(280px, 1fr))", gap:16 }}>
+          {POPULAR_ROUTES.map((r, i) => (
+            <div key={i} className="hover-lift" onClick={()=>{ setSearch({from:r.from,to:r.to,date:"2026-04-25",passengers:"1"}); setPage("results"); }}
+              style={{ background:C.gradCard, border:`1px solid ${C.border}`, borderRadius:16, padding:20, cursor:"pointer", transition:"border-color 0.2s" }}
+              onMouseOver={e=>e.currentTarget.style.borderColor=C.accent} onMouseOut={e=>e.currentTarget.style.borderColor=C.border}>
+              <div style={{ fontSize:32, marginBottom:12 }}>{r.img}</div>
+              <div style={{ display:"flex", alignItems:"center", gap:8, fontFamily:F.head, fontWeight:700, fontSize:17, color:C.text }}>
+                {r.from} <span style={{ color:C.accent }}>→</span> {r.to}
+              </div>
+              <div style={{ display:"flex", gap:12, marginTop:10 }}>
+                <Chip small color={C.blue} dim={C.blueDim}>🚌 {r.buses} buses</Chip>
+                <Chip small color={C.green} dim={C.greenDim}>⏱ {r.time}</Chip>
+              </div>
+              <div style={{ marginTop:12, display:"flex", justifyContent:"space-between", alignItems:"center" }}>
+                <span style={{ fontFamily:F.body, fontSize:12, color:C.text3 }}>Starting from</span>
+                <span style={{ fontFamily:F.head, fontWeight:800, fontSize:20, color:C.accent }}>₹{r.price}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* ── Features ── */}
+      <section style={{ padding:"64px 24px", background:C.bg2 }}>
+        <div style={{ maxWidth:1200, margin:"0 auto" }}>
+          <h2 style={{ fontFamily:F.head, fontWeight:800, fontSize:32, color:C.text, textAlign:"center", marginBottom:8 }}>Why Choose BusGo?</h2>
+          <p style={{ fontFamily:F.body, color:C.text2, textAlign:"center", marginBottom:40 }}>Built for millions of travellers across India</p>
+          <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(240px, 1fr))", gap:20 }}>
+            {[
+              ["⚡","Instant Booking","Confirm your seat in under 60 seconds with real-time availability."],
+              ["🔒","100% Secure Payments","PCI-DSS compliant gateway. UPI, Cards, Wallets — all secured."],
+              ["📱","Live Bus Tracking","Track your bus in real-time. Know exactly when it arrives."],
+              ["🎫","Instant E-Ticket","PDF ticket via email + SMS. Stored forever in your account."],
+              ["💰","Best Price Guarantee","Price match guarantee. Exclusive deals and cashback offers."],
+              ["🔄","Easy Cancellation","Cancel up to 2 hours before departure. Refund in 24 hours."],
+            ].map(([icon,title,desc],i)=>(
+              <div key={i} className="hover-lift" style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:16, padding:24 }}>
+                <div style={{ fontSize:32, marginBottom:14 }}>{icon}</div>
+                <div style={{ fontFamily:F.head, fontWeight:700, fontSize:16, color:C.text, marginBottom:8 }}>{title}</div>
+                <div style={{ fontFamily:F.body, fontSize:13, color:C.text2, lineHeight:1.6 }}>{desc}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── Operators ── */}
+      <section style={{ padding:"64px 24px", maxWidth:1200, margin:"0 auto" }}>
+        <h2 style={{ fontFamily:F.head, fontWeight:800, fontSize:32, color:C.text, marginBottom:8 }}>Trusted Operators</h2>
+        <p style={{ fontFamily:F.body, color:C.text2, marginBottom:32 }}>Premium operators vetted for safety and comfort</p>
+        <div style={{ display:"flex", gap:14, flexWrap:"wrap" }}>
+          {OPERATORS.map((op,i)=>(
+            <div key={i} className="hover-lift" style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:14, padding:"14px 20px", display:"flex", alignItems:"center", gap:12, cursor:"pointer" }}>
+              <span style={{ fontSize:24 }}>{op.icon}</span>
+              <div>
+                <div style={{ fontFamily:F.body, fontWeight:700, fontSize:14, color:C.text }}>{op.name}</div>
+                <div style={{ fontFamily:F.body, fontSize:12, color:C.text3 }}>{op.routes} routes · ⭐ {op.rating}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* ── Testimonials ── */}
+      <section style={{ padding:"64px 24px", background:C.bg2 }}>
+        <div style={{ maxWidth:1200, margin:"0 auto" }}>
+          <h2 style={{ fontFamily:F.head, fontWeight:800, fontSize:32, color:C.text, textAlign:"center", marginBottom:40 }}>What Travellers Say</h2>
+          <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(300px, 1fr))", gap:20 }}>
+            {TESTIMONIALS.map((t,i)=>(
+              <div key={i} style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:16, padding:24 }}>
+                <StarRow rating={t.rating} />
+                <p style={{ fontFamily:F.body, fontSize:14, color:C.text2, lineHeight:1.7, margin:"14px 0" }}>"{t.text}"</p>
+                <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+                  <div style={{ width:36, height:36, borderRadius:"50%", background:C.grad, display:"flex", alignItems:"center", justifyContent:"center", fontSize:18 }}>{t.avatar}</div>
+                  <div>
+                    <div style={{ fontFamily:F.body, fontWeight:700, fontSize:13, color:C.text }}>{t.name}</div>
+                    <div style={{ fontFamily:F.body, fontSize:11, color:C.text3 }}>{t.city}</div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── Footer ── */}
+      <footer style={{ background:C.bg2, borderTop:`1px solid ${C.border}`, padding:"40px 24px 24px" }}>
+        <div style={{ maxWidth:1200, margin:"0 auto" }}>
+          <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(200px,1fr))", gap:32, marginBottom:32 }}>
+            <div>
+              <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:12 }}>
+                <div style={{ width:32, height:32, borderRadius:8, background:C.grad, display:"flex", alignItems:"center", justifyContent:"center", fontSize:16 }}>🚌</div>
+                <span style={{ fontFamily:F.head, fontWeight:900, fontSize:18, background:C.grad, WebkitBackgroundClip:"text", WebkitTextFillColor:"transparent" }}>BusGo</span>
+              </div>
+              <p style={{ fontFamily:F.body, fontSize:13, color:C.text3, lineHeight:1.7 }}>India's most trusted bus booking platform. Fast, safe, and reliable.</p>
+            </div>
+            {[["Company",["About Us","Careers","Press","Blog"]],["Support",["Help Center","Contact Us","Cancellation Policy","Privacy Policy"]],["Partners",["List Your Bus","Operator Portal","API Access","Affiliate Program"]]].map(([section, links])=>(
+              <div key={section}>
+                <div style={{ fontFamily:F.body, fontWeight:700, color:C.text, fontSize:14, marginBottom:14 }}>{section}</div>
+                {links.map(l=><div key={l} style={{ fontFamily:F.body, fontSize:13, color:C.text3, marginBottom:8, cursor:"pointer", transition:"color 0.15s" }} onMouseOver={e=>e.target.style.color=C.accent} onMouseOut={e=>e.target.style.color=C.text3}>{l}</div>)}
+              </div>
+            ))}
+          </div>
+          <div style={{ borderTop:`1px solid ${C.border}`, paddingTop:20, display:"flex", justifyContent:"space-between", alignItems:"center", flexWrap:"wrap", gap:12 }}>
+            <span style={{ fontFamily:F.body, fontSize:12, color:C.text3 }}>© 2026 BusGo Technologies Pvt. Ltd. All rights reserved.</span>
+            <div style={{ display:"flex", gap:12 }}>
+              {["UPI","Visa","Mastercard","RuPay","Paytm"].map(p=>(
+                <span key={p} style={{ fontFamily:F.mono, fontSize:10, color:C.text3, background:C.card, border:`1px solid ${C.border}`, borderRadius:6, padding:"4px 8px" }}>{p}</span>
+              ))}
+            </div>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+// ══════════════════════════════════════════════════════════════
+// PAGE 2: SEARCH RESULTS
+// ══════════════════════════════════════════════════════════════
+function PageResults({ search, setPage, setSelectedBus }) {
+  const [sortBy, setSortBy] = useState("recommended");
+  const [filterType, setFilterType] = useState([]);
+  const [filterAmenity, setFilterAmenity] = useState([]);
+  const [priceRange, setPriceRange] = useState(1200);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(()=>{
+    const t = setTimeout(()=>setLoading(false), 900);
+    return ()=>clearTimeout(t);
+  },[]);
+
+  const allTypes = ["AC Sleeper","Non-AC Sleeper","AC Seater","Volvo Multi-Axle"];
+  const allAmenities = ["WiFi","USB Charging","Blanket","Snacks","Movie"];
+
+  let buses = [...BUSES].filter(b => b.price <= priceRange);
+  if (filterType.length) buses = buses.filter(b => filterType.some(f => b.type.includes(f)));
+  if (sortBy === "price") buses.sort((a,b) => a.price-b.price);
+  else if (sortBy === "rating") buses.sort((a,b) => b.rating-a.rating);
+  else if (sortBy === "departure") buses.sort((a,b) => a.dep.localeCompare(b.dep));
+
+  const toggleFilter = (arr, setArr, val) => setArr(a => a.includes(val) ? a.filter(x=>x!==val) : [...a, val]);
+
+  return (
+    <div style={{ background:C.bg, minHeight:"100vh" }}>
+      {/* Results header */}
+      <div style={{ background:C.bg2, borderBottom:`1px solid ${C.border}`, padding:"20px 24px" }}>
+        <div style={{ maxWidth:1200, margin:"0 auto" }}>
+          <div style={{ display:"flex", alignItems:"center", gap:12, flexWrap:"wrap" }}>
+            <span style={{ fontFamily:F.head, fontWeight:800, fontSize:24, color:C.text }}>
+              {search?.from || "Bengaluru"} → {search?.to || "Chennai"}
+            </span>
+            <Chip>{search?.date || "25 Apr 2026"}</Chip>
+            <Chip color={C.blue} dim={C.blueDim}>{buses.length} buses</Chip>
+            <button onClick={()=>setPage("home")} style={{ marginLeft:"auto", background:"transparent", border:`1px solid ${C.border}`, borderRadius:8, padding:"8px 14px", color:C.text2, fontFamily:F.body, fontSize:13, cursor:"pointer" }}>
+              ← Modify Search
+            </button>
+          </div>
+          {/* Sort */}
+          <div style={{ display:"flex", gap:8, marginTop:14 }}>
+            <span style={{ fontFamily:F.body, fontSize:13, color:C.text3, alignSelf:"center" }}>Sort:</span>
+            {[["recommended","✦ Recommended"],["price","💰 Price"],["rating","⭐ Rating"],["departure","🕐 Departure"]].map(([v,l])=>(
+              <button key={v} onClick={()=>setSortBy(v)} style={{ padding:"6px 14px", borderRadius:99, border:`1.5px solid ${sortBy===v?C.accent:C.border}`, background: sortBy===v ? C.accentDim : "transparent", color: sortBy===v ? C.accent : C.text2, fontFamily:F.body, fontSize:12, fontWeight:600, cursor:"pointer" }}>
+                {l}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div style={{ maxWidth:1200, margin:"0 auto", padding:"24px 24px", display:"grid", gridTemplateColumns:"240px 1fr", gap:24 }}>
+        {/* ── Filters Sidebar ── */}
+        <aside>
+          <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:16, padding:20, position:"sticky", top:80 }}>
+            <div style={{ fontFamily:F.head, fontWeight:700, fontSize:16, color:C.text, marginBottom:20 }}>🎛 Filters</div>
+
+            {/* Price */}
+            <div style={{ marginBottom:20 }}>
+              <div style={{ fontFamily:F.body, fontWeight:700, fontSize:13, color:C.text2, marginBottom:10 }}>Max Price: <span style={{ color:C.accent }}>₹{priceRange}</span></div>
+              <input type="range" min={300} max={1200} value={priceRange} onChange={e=>setPriceRange(+e.target.value)}
+                style={{ width:"100%", accentColor:C.accent }} />
+              <div style={{ display:"flex", justifyContent:"space-between", fontSize:11, color:C.text3, marginTop:4 }}>
+                <span>₹300</span><span>₹1200</span>
+              </div>
+            </div>
+
+            {/* Bus Type */}
+            <div style={{ marginBottom:20 }}>
+              <div style={{ fontFamily:F.body, fontWeight:700, fontSize:13, color:C.text2, marginBottom:10 }}>Bus Type</div>
+              {allTypes.map(t=>(
+                <label key={t} style={{ display:"flex", alignItems:"center", gap:8, marginBottom:8, cursor:"pointer" }}>
+                  <input type="checkbox" checked={filterType.includes(t)} onChange={()=>toggleFilter(filterType,setFilterType,t)} style={{ accentColor:C.accent }} />
+                  <span style={{ fontFamily:F.body, fontSize:13, color:C.text2 }}>{t}</span>
+                </label>
+              ))}
+            </div>
+
+            {/* Amenities */}
+            <div>
+              <div style={{ fontFamily:F.body, fontWeight:700, fontSize:13, color:C.text2, marginBottom:10 }}>Amenities</div>
+              {allAmenities.map(a=>(
+                <label key={a} style={{ display:"flex", alignItems:"center", gap:8, marginBottom:8, cursor:"pointer" }}>
+                  <input type="checkbox" checked={filterAmenity.includes(a)} onChange={()=>toggleFilter(filterAmenity,setFilterAmenity,a)} style={{ accentColor:C.accent }} />
+                  <span style={{ fontFamily:F.body, fontSize:13, color:C.text2 }}>{a}</span>
+                </label>
+              ))}
+            </div>
+
+            {(filterType.length||filterAmenity.length) ? (
+              <button onClick={()=>{setFilterType([]);setFilterAmenity([]);}} style={{ marginTop:16, width:"100%", background:"transparent", border:`1px solid ${C.red}40`, borderRadius:8, padding:"8px", color:C.red, fontFamily:F.body, fontSize:12, cursor:"pointer" }}>
+                Clear Filters
+              </button>
+            ) : null}
+          </div>
+        </aside>
+
+        {/* ── Bus Cards ── */}
+        <div>
+          {loading ? (
+            <div style={{ display:"flex", flexDirection:"column", gap:16 }}>
+              {[1,2,3].map(i=>(
+                <div key={i} style={{ background:C.card, borderRadius:16, height:160, border:`1px solid ${C.border}`, background:"linear-gradient(90deg, #131C2E 25%, #1E2D45 50%, #131C2E 75%)", backgroundSize:"400px 100%", animation:"shimmer 1.5s infinite" }} />
+              ))}
+            </div>
+          ) : buses.length === 0 ? (
+            <div style={{ textAlign:"center", padding:"80px 20px", color:C.text2, fontFamily:F.body }}>
+              <div style={{ fontSize:48, marginBottom:12 }}>🔍</div>
+              <div style={{ fontSize:18, fontWeight:600 }}>No buses found</div>
+              <div style={{ fontSize:14, marginTop:6 }}>Try adjusting your filters</div>
+            </div>
+          ) : (
+            <div style={{ display:"flex", flexDirection:"column", gap:16 }}>
+              {buses.map((bus, idx) => (
+                <div key={bus.id} className="hover-lift fadeUp" style={{ animationDelay:`${idx*0.05}s`, background:C.gradCard, border:`1px solid ${C.border}`, borderRadius:16, padding:24, cursor:"pointer", borderLeft:`4px solid ${bus.color}` }}
+                  onMouseOver={e=>e.currentTarget.style.borderColor=bus.color} onMouseOut={e=>{ e.currentTarget.style.borderColor=C.border; e.currentTarget.style.borderLeftColor=bus.color; }}>
+                  <div style={{ display:"grid", gridTemplateColumns:"1fr auto", gap:20, alignItems:"start" }}>
+                    <div>
+                      <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:6 }}>
+                        <span style={{ fontSize:22 }}>{bus.logo}</span>
+                        <span style={{ fontFamily:F.head, fontWeight:700, fontSize:17, color:C.text }}>{bus.operator}</span>
+                        <Chip small color={bus.color} dim={`${bus.color}20`}>{bus.type}</Chip>
+                      </div>
+                      <StarRow rating={bus.rating} count={bus.reviews} />
+
+                      {/* Time row */}
+                      <div style={{ display:"flex", alignItems:"center", gap:20, marginTop:16 }}>
+                        <div style={{ textAlign:"center" }}>
+                          <div style={{ fontFamily:F.head, fontWeight:800, fontSize:24, color:C.text }}>{bus.dep}</div>
+                          <div style={{ fontFamily:F.body, fontSize:12, color:C.text3, marginTop:2 }}>{search?.from || "Bengaluru"}</div>
+                        </div>
+                        <div style={{ flex:1, textAlign:"center" }}>
+                          <div style={{ fontFamily:F.body, fontSize:11, color:C.text3 }}>{bus.dur}</div>
+                          <div style={{ position:"relative", height:2, background:C.border, margin:"6px 0", borderRadius:99 }}>
+                            <div style={{ position:"absolute", left:0, right:0, height:"100%", background:`linear-gradient(90deg, ${bus.color}, ${bus.color}80)`, borderRadius:99 }} />
+                          </div>
+                          <div style={{ fontFamily:F.body, fontSize:10, color:C.text3 }}>Non-stop</div>
+                        </div>
+                        <div style={{ textAlign:"center" }}>
+                          <div style={{ fontFamily:F.head, fontWeight:800, fontSize:24, color:C.text }}>{bus.arr}</div>
+                          <div style={{ fontFamily:F.body, fontSize:12, color:C.text3, marginTop:2 }}>{search?.to || "Chennai"}</div>
+                        </div>
+                      </div>
+
+                      {/* Amenities */}
+                      <div style={{ display:"flex", gap:6, marginTop:14, flexWrap:"wrap" }}>
+                        {bus.amenities.map(a=>(
+                          <span key={a} style={{ fontFamily:F.body, fontSize:11, color:C.text3, background:C.bg3, border:`1px solid ${C.border}`, borderRadius:6, padding:"3px 8px" }}>
+                            {a==="WiFi"?"📶":a==="USB Charging"?"🔌":a==="Blanket"?"🛏":a==="Snacks"?"🍿":"🎬"} {a}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Price + CTA */}
+                    <div style={{ textAlign:"right", minWidth:160 }}>
+                      <div style={{ fontFamily:F.body, fontSize:12, color:C.text3 }}>Starting from</div>
+                      <div style={{ fontFamily:F.head, fontWeight:900, fontSize:32, color:C.accent }}>₹{bus.price}</div>
+                      <div style={{ fontFamily:F.body, fontSize:11, color:C.text3, marginBottom:16 }}>{bus.seats - bus.booked.length} seats left</div>
+                      <div style={{ display:"flex", flexDirection:"column", gap:8, alignItems:"flex-end" }}>
+                        <Btn variant="primary" size="md" onClick={()=>{ setSelectedBus(bus); setPage("seats"); }}>
+                          Select Seats →
+                        </Btn>
+                        <button style={{ background:"transparent", border:"none", cursor:"pointer", color:C.text3, fontFamily:F.body, fontSize:12, textDecoration:"underline" }}>
+                          View Details
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ══════════════════════════════════════════════════════════════
+// PAGE 3: SEAT SELECTION
+// ══════════════════════════════════════════════════════════════
+function PageSeats({ bus, search, setPage, setBookingData }) {
+  const [selected, setSelected] = useState([]);
+  const maxSeats = parseInt(search?.passengers || 1);
+
+  const booked = bus?.booked || [];
+  const rows = Math.ceil((bus?.seats || 40) / 4);
+
+  const toggle = (n) => {
+    if (booked.includes(n)) return;
+    setSelected(s => s.includes(n) ? s.filter(x=>x!==n) : s.length < maxSeats ? [...s, n] : s);
+  };
+
+  const getLower = (n) => n > (bus?.seats||40)/2;
+
+  if (!bus) return <div style={{ background:C.bg, minHeight:"100vh", display:"flex", alignItems:"center", justifyContent:"center" }}>
+    <Btn onClick={()=>setPage("results")}>← Back to Results</Btn>
+  </div>;
+
+  return (
+    <div style={{ background:C.bg, minHeight:"100vh", padding:"32px 24px" }}>
+      <div style={{ maxWidth:900, margin:"0 auto" }}>
+        <button onClick={()=>setPage("results")} style={{ background:"transparent", border:"none", color:C.text2, fontFamily:F.body, fontSize:14, cursor:"pointer", marginBottom:20, display:"flex", alignItems:"center", gap:6 }}>
+          ← Back to Results
+        </button>
+
+        <div style={{ display:"grid", gridTemplateColumns:"1fr 340px", gap:24 }}>
+          {/* Seat Map */}
+          <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:20, padding:28 }}>
+            <div style={{ marginBottom:20 }}>
+              <h2 style={{ fontFamily:F.head, fontWeight:800, fontSize:22, color:C.text }}>{bus.operator}</h2>
+              <p style={{ fontFamily:F.body, fontSize:13, color:C.text2, marginTop:4 }}>{bus.type} · {bus.dep} → {bus.arr}</p>
+            </div>
+
+            {/* Legend */}
+            <div style={{ display:"flex", gap:16, marginBottom:24, flexWrap:"wrap" }}>
+              {[["#1E2D45","#243352","Available"],["#F9731620","#F97316","Selected (You)"],[`${bus.color}20`,bus.color,"Booked"]].map(([bg,br,label])=>(
+                <div key={label} style={{ display:"flex", alignItems:"center", gap:7, fontFamily:F.body, fontSize:12, color:C.text2 }}>
+                  <div style={{ width:18, height:18, borderRadius:5, background:bg, border:`2px solid ${br}` }} />
+                  {label}
+                </div>
+              ))}
+            </div>
+
+            {/* Bus frame */}
+            <div style={{ background:C.bg2, borderRadius:16, padding:"20px 24px", border:`1px solid ${C.border}` }}>
+              {/* Driver area */}
+              <div style={{ display:"flex", justifyContent:"flex-end", marginBottom:16, paddingBottom:16, borderBottom:`1px dashed ${C.border}` }}>
+                <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+                  <span style={{ fontFamily:F.body, fontSize:11, color:C.text3 }}>Driver</span>
+                  <div style={{ width:44, height:38, borderRadius:10, background:C.card, border:`2px solid ${C.border}`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:18 }}>🧑‍✈️</div>
+                </div>
+              </div>
+
+              {/* Seats */}
+              <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
+                {/* Column labels */}
+                <div style={{ display:"flex", gap:8, paddingLeft:4, marginBottom:4 }}>
+                  {["A","B","","C","D"].map((l,i)=>(
+                    <div key={i} style={{ width: l===""?24:44, fontFamily:F.mono, fontSize:11, color:C.text3, textAlign:"center" }}>{l}</div>
+                  ))}
+                </div>
+
+                {Array.from({ length: rows }).map((_,r) => {
+                  const s = [r*4+1, r*4+2, null, r*4+3, r*4+4];
+                  return (
+                    <div key={r} style={{ display:"flex", gap:8, alignItems:"center" }}>
+                      <span style={{ fontFamily:F.mono, fontSize:10, color:C.text3, width:16, textAlign:"right" }}>{r+1}</span>
+                      {s.map((n,ci) => n === null ? (
+                        <div key="aisle" style={{ width:24 }} />
+                      ) : n > (bus.seats||40) ? (
+                        <div key={n} style={{ width:44, height:38 }} />
+                      ) : (
+                        <div key={n} onClick={()=>toggle(n)}
+                          style={{
+                            width:44, height:38, borderRadius:8,
+                            background: booked.includes(n) ? `${bus.color}15` : selected.includes(n) ? C.accentDim : "#1E2D45",
+                            border: `2px solid ${booked.includes(n) ? bus.color : selected.includes(n) ? C.accent : C.border2}`,
+                            cursor: booked.includes(n) ? "not-allowed" : "pointer",
+                            display:"flex", alignItems:"center", justifyContent:"center",
+                            fontFamily:F.mono, fontSize:11, fontWeight:600,
+                            color: booked.includes(n) ? bus.color : selected.includes(n) ? C.accent : C.text3,
+                            transition:"all 0.12s",
+                            opacity: booked.includes(n) ? 0.6 : 1,
+                          }}
+                          title={booked.includes(n) ? "Booked" : `Seat ${n}`}>
+                          {booked.includes(n) ? "✗" : n}
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div style={{ marginTop:16, paddingTop:16, borderTop:`1px dashed ${C.border}`, textAlign:"center" }}>
+                <span style={{ fontFamily:F.body, fontSize:12, color:C.text3 }}>🚪 Entry/Exit</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Booking Summary Panel */}
+          <div style={{ position:"sticky", top:80, alignSelf:"start" }}>
+            <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:20, padding:24 }}>
+              <h3 style={{ fontFamily:F.head, fontWeight:700, fontSize:18, color:C.text, marginBottom:16 }}>Booking Summary</h3>
+
+              <div style={{ background:C.bg2, borderRadius:12, padding:14, marginBottom:16 }}>
+                <div style={{ fontFamily:F.body, fontSize:12, color:C.text3 }}>{search?.from} → {search?.to}</div>
+                <div style={{ fontFamily:F.body, fontWeight:600, fontSize:14, color:C.text, marginTop:4 }}>{bus.dep} · {bus.dur}</div>
+                <div style={{ fontFamily:F.body, fontSize:12, color:C.text3, marginTop:4 }}>📅 {search?.date}</div>
+              </div>
+
+              {/* Selected seats */}
+              <div style={{ marginBottom:16 }}>
+                <div style={{ fontFamily:F.body, fontSize:12, color:C.text3, marginBottom:8 }}>
+                  Selected Seats ({selected.length}/{maxSeats})
+                </div>
+                {selected.length === 0 ? (
+                  <div style={{ fontFamily:F.body, fontSize:13, color:C.text3, padding:"12px", background:C.bg2, borderRadius:10, textAlign:"center", border:`1px dashed ${C.border}` }}>
+                    Select up to {maxSeats} seat{maxSeats>1?"s":""}
+                  </div>
+                ) : (
+                  <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
+                    {selected.map(s=>(
+                      <span key={s} style={{ fontFamily:F.mono, fontWeight:600, fontSize:13, padding:"6px 12px", borderRadius:8, background:C.accentDim, border:`1.5px solid ${C.accent}`, color:C.accent }}>
+                        {s}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {selected.length > 0 && (
+                <>
+                  <div style={{ borderTop:`1px solid ${C.border}`, paddingTop:16, marginBottom:16 }}>
+                    {[
+                      [`${selected.length} × ₹${bus.price}`, `₹${selected.length * bus.price}`],
+                      ["Convenience Fee", "₹49"],
+                      ["GST (5%)", `₹${Math.round(selected.length * bus.price * 0.05)}`],
+                    ].map(([k,v])=>(
+                      <div key={k} style={{ display:"flex", justifyContent:"space-between", marginBottom:10 }}>
+                        <span style={{ fontFamily:F.body, fontSize:13, color:C.text2 }}>{k}</span>
+                        <span style={{ fontFamily:F.mono, fontSize:13, color:C.text }}>{v}</span>
+                      </div>
+                    ))}
+                    <div style={{ display:"flex", justifyContent:"space-between", paddingTop:12, borderTop:`1px solid ${C.border}` }}>
+                      <span style={{ fontFamily:F.body, fontWeight:700, fontSize:15, color:C.text }}>Total</span>
+                      <span style={{ fontFamily:F.head, fontWeight:800, fontSize:20, color:C.accent }}>
+                        ₹{selected.length * bus.price + 49 + Math.round(selected.length * bus.price * 0.05)}
+                      </span>
+                    </div>
+                  </div>
+                  <Btn variant="primary" size="lg" style={{ width:"100%" }} onClick={()=>{
+                    setBookingData({ bus, seats: selected, search, total: selected.length * bus.price + 49 + Math.round(selected.length * bus.price * 0.05) });
+                    setPage("checkout");
+                  }}>
+                    Proceed to Checkout →
+                  </Btn>
+                </>
+              )}
+
+              <div style={{ marginTop:14, display:"flex", gap:6, justifyContent:"center", flexWrap:"wrap" }}>
+                {["🔒 Secure","💰 Best Price","✅ Instant Confirm"].map(t=>(
+                  <span key={t} style={{ fontFamily:F.body, fontSize:11, color:C.text3 }}>{t}</span>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ══════════════════════════════════════════════════════════════
+// PAGE 4: CHECKOUT
+// ══════════════════════════════════════════════════════════════
+function PageCheckout({ bookingData, setPage, setConfirmation, user }) {
+  const [step, setStep] = useState(1); // 1=passengers, 2=payment
+  const [passengers, setPassengers] = useState(
+    (bookingData?.seats||[]).map((s,i)=>({ seat:s, name:"", age:"", gender:"Male", id:"" }))
+  );
+  const [gateway, setGateway] = useState("upi");
+  const [upiId, setUpiId] = useState("");
+  const [cardNum, setCardNum] = useState("");
+  const [cardName, setCardName] = useState("");
+  const [cardExp, setCardExp] = useState("");
+  const [cardCvv, setCardCvv] = useState("");
+  const [bank, setBank] = useState("SBI");
+  const [paying, setPaying] = useState(false);
+  const [coupon, setCoupon] = useState("");
+  const [couponApplied, setCouponApplied] = useState(false);
+
+  const updatePassenger = (i, field, val) => {
+    const p = [...passengers];
+    p[i] = { ...p[i], [field]: val };
+    setPassengers(p);
+  };
+
+  const step1Valid = passengers.every(p => p.name && p.age);
+
+  const handlePay = () => {
+    setPaying(true);
+    setTimeout(() => {
+      const bookingId = "BG" + Math.random().toString(36).substr(2,8).toUpperCase();
+      setConfirmation({ ...bookingData, passengers, gateway, bookingId, paidAt: new Date().toLocaleString("en-IN") });
+      setPage("confirmation");
+    }, 2200);
+  };
+
+  const discount = couponApplied ? 100 : 0;
+  const total = (bookingData?.total || 0) - discount;
+
+  const GATEWAYS = [
+    { id:"upi", label:"UPI / GPay / PhonePe", icon:"📱", color:"#10B981" },
+    { id:"card", label:"Credit / Debit Card", icon:"💳", color:"#3B82F6" },
+    { id:"netbanking", label:"Net Banking", icon:"🏦", color:"#8B5CF6" },
+    { id:"wallet", label:"Paytm / Amazon Pay", icon:"👝", color:"#F59E0B" },
+  ];
+
+  return (
+    <div style={{ background:C.bg, minHeight:"100vh", padding:"32px 24px" }}>
+      <div style={{ maxWidth:900, margin:"0 auto" }}>
+        <button onClick={()=>setPage("seats")} style={{ background:"transparent", border:"none", color:C.text2, fontFamily:F.body, fontSize:14, cursor:"pointer", marginBottom:24 }}>
+          ← Back to Seat Selection
+        </button>
+
+        {/* Progress */}
+        <div style={{ display:"flex", alignItems:"center", gap:0, marginBottom:32 }}>
+          {[["1","Passenger Details"],["2","Payment"]].map(([n,label], i)=>(
+            <div key={n} style={{ display:"flex", alignItems:"center", flex: i<1?"auto":1 }}>
+              <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+                <div style={{ width:32, height:32, borderRadius:"50%", background: step >= +n ? C.grad : C.bg3, border:`2px solid ${step >= +n ? "transparent" : C.border}`, display:"flex", alignItems:"center", justifyContent:"center", fontFamily:F.mono, fontWeight:700, fontSize:13, color:"white" }}>{n}</div>
+                <span style={{ fontFamily:F.body, fontWeight:600, fontSize:14, color: step >= +n ? C.text : C.text3 }}>{label}</span>
+              </div>
+              {i < 1 && <div style={{ flex:1, height:2, background: step > 1 ? C.grad : C.border, margin:"0 16px" }} />}
+            </div>
+          ))}
+        </div>
+
+        <div style={{ display:"grid", gridTemplateColumns:"1fr 320px", gap:24 }}>
+          <div>
+            {step === 1 && (
+              <div className="fadeUp">
+                <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:20, padding:28 }}>
+                  <h2 style={{ fontFamily:F.head, fontWeight:800, fontSize:20, color:C.text, marginBottom:20 }}>Passenger Details</h2>
+                  {passengers.map((p,i)=>(
+                    <div key={i} style={{ marginBottom:20, background:C.bg2, borderRadius:14, padding:20, border:`1px solid ${C.border}` }}>
+                      <div style={{ fontFamily:F.body, fontWeight:700, fontSize:14, color:C.accent, marginBottom:14 }}>
+                        Passenger {i+1} · Seat {p.seat}
+                      </div>
+                      <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12 }}>
+                        <Input label="Full Name" value={p.name} onChange={v=>updatePassenger(i,"name",v)} placeholder="As on ID proof" />
+                        <Input label="Age" value={p.age} onChange={v=>updatePassenger(i,"age",v)} type="number" placeholder="e.g. 25" />
+                        <Input label="Gender" value={p.gender} onChange={v=>updatePassenger(i,"gender",v)} options={["Male","Female","Other"]} />
+                        <Input label="ID Type" value={p.id} onChange={v=>updatePassenger(i,"id",v)} options={["","Aadhaar","PAN","Passport","Driving Licence"]} />
+                      </div>
+                    </div>
+                  ))}
+
+                  {/* Contact */}
+                  <div style={{ background:C.bg2, borderRadius:14, padding:20, border:`1px solid ${C.border}`, marginTop:4 }}>
+                    <div style={{ fontFamily:F.body, fontWeight:700, fontSize:14, color:C.text2, marginBottom:14 }}>📧 Contact Information</div>
+                    <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12 }}>
+                      <Input label="Email" value={user?.email||""} onChange={()=>{}} placeholder="ticket@email.com" icon="📧" />
+                      <Input label="Mobile" value={user?.phone||""} onChange={()=>{}} placeholder="+91 98765 43210" icon="📱" />
+                    </div>
+                    <p style={{ fontFamily:F.body, fontSize:12, color:C.text3, marginTop:10 }}>Your ticket will be sent to this email and mobile number.</p>
+                  </div>
+
+                  <Btn variant="primary" size="lg" style={{ marginTop:20, width:"100%" }} disabled={!step1Valid} onClick={()=>setStep(2)}>
+                    Continue to Payment →
+                  </Btn>
+                </div>
+              </div>
+            )}
+
+            {step === 2 && (
+              <div className="fadeUp">
+                <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:20, padding:28 }}>
+                  <h2 style={{ fontFamily:F.head, fontWeight:800, fontSize:20, color:C.text, marginBottom:20 }}>Choose Payment Method</h2>
+
+                  {/* Gateway Tabs */}
+                  <div style={{ display:"grid", gridTemplateColumns:"repeat(2, 1fr)", gap:10, marginBottom:24 }}>
+                    {GATEWAYS.map(g=>(
+                      <div key={g.id} onClick={()=>setGateway(g.id)}
+                        style={{ background: gateway===g.id ? `${g.color}15` : C.bg2, border:`2px solid ${gateway===g.id ? g.color : C.border}`, borderRadius:12, padding:"14px 16px", cursor:"pointer", display:"flex", alignItems:"center", gap:10, transition:"all 0.15s" }}>
+                        <span style={{ fontSize:22 }}>{g.icon}</span>
+                        <span style={{ fontFamily:F.body, fontWeight:600, fontSize:13, color: gateway===g.id ? C.text : C.text2 }}>{g.label}</span>
+                        {gateway===g.id && <span style={{ marginLeft:"auto", color:g.color }}>✓</span>}
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Gateway form */}
+                  <div style={{ background:C.bg2, borderRadius:14, padding:20, border:`1px solid ${C.border}` }}>
+                    {gateway === "upi" && (
+                      <div>
+                        <Input label="UPI ID" value={upiId} onChange={setUpiId} placeholder="yourname@upi" icon="📱" />
+                        <div style={{ display:"flex", gap:12, marginTop:16, flexWrap:"wrap" }}>
+                          {["GPay","PhonePe","Paytm","BHIM"].map(app=>(
+                            <div key={app} style={{ flex:1, minWidth:70, background:C.card, border:`1px solid ${C.border}`, borderRadius:10, padding:"12px 8px", textAlign:"center", cursor:"pointer", fontFamily:F.body, fontSize:12, color:C.text2 }}>
+                              {app==="GPay"?"💚":app==="PhonePe"?"💜":app==="Paytm"?"💙":"🇮🇳"}<br/>{app}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {gateway === "card" && (
+                      <div style={{ display:"grid", gap:14 }}>
+                        <Input label="Card Number" value={cardNum} onChange={setCardNum} placeholder="1234 5678 9012 3456" icon="💳" />
+                        <Input label="Name on Card" value={cardName} onChange={setCardName} placeholder="FULL NAME" />
+                        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12 }}>
+                          <Input label="Expiry" value={cardExp} onChange={setCardExp} placeholder="MM/YY" />
+                          <Input label="CVV" value={cardCvv} onChange={setCardCvv} placeholder="•••" type="password" />
+                        </div>
+                        <div style={{ display:"flex", gap:8, marginTop:4 }}>
+                          {["VISA","MC","RuPay","AMEX"].map(n=>(
+                            <span key={n} style={{ fontFamily:F.mono, fontSize:10, color:C.text3, background:C.card, border:`1px solid ${C.border}`, borderRadius:5, padding:"3px 7px" }}>{n}</span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {gateway === "netbanking" && (
+                      <div>
+                        <Input label="Select Bank" value={bank} onChange={setBank} options={["SBI","HDFC","ICICI","Axis","Kotak","PNB","Bank of Baroda","Canara Bank"]} />
+                        <p style={{ fontFamily:F.body, fontSize:12, color:C.text3, marginTop:10 }}>You will be redirected to your bank's secure portal.</p>
+                      </div>
+                    )}
+                    {gateway === "wallet" && (
+                      <div style={{ display:"grid", gridTemplateColumns:"repeat(2, 1fr)", gap:10 }}>
+                        {[["Paytm","💙","₹1,240 balance"],["Amazon Pay","🟠","₹0 balance"],["Mobikwik","🔵","₹320 balance"],["Freecharge","🟢","Link wallet"]].map(([n,ic,bal])=>(
+                          <div key={n} style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:10, padding:14, cursor:"pointer" }}>
+                            <div style={{ fontFamily:F.body, fontWeight:600, fontSize:13, color:C.text }}>{ic} {n}</div>
+                            <div style={{ fontFamily:F.body, fontSize:11, color:C.text3, marginTop:4 }}>{bal}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Coupon */}
+                  <div style={{ marginTop:20, display:"flex", gap:10 }}>
+                    <input value={coupon} onChange={e=>setCoupon(e.target.value)} placeholder="Enter coupon code (try: BUSGO100)" style={{ flex:1, background:C.bg3, border:`1.5px solid ${C.border}`, borderRadius:10, padding:"11px 14px", color:C.text, fontSize:13, fontFamily:F.body, outline:"none" }} />
+                    <Btn variant="ghost" size="md" onClick={()=>coupon.toUpperCase()==="BUSGO100" && setCouponApplied(true)}>
+                      Apply
+                    </Btn>
+                  </div>
+                  {couponApplied && <p style={{ fontFamily:F.body, fontSize:12, color:C.green, marginTop:6 }}>✅ Coupon applied! ₹100 off</p>}
+
+                  <Btn variant="green" size="xl" loading={paying} style={{ width:"100%", marginTop:20 }} onClick={handlePay}>
+                    {paying ? "Processing..." : `🔒 Pay ₹${total} Securely`}
+                  </Btn>
+
+                  <div style={{ display:"flex", gap:6, justifyContent:"center", marginTop:14, flexWrap:"wrap" }}>
+                    {["🔒 256-bit SSL","✅ PCI-DSS Certified","🛡 Fraud Protection"].map(t=>(
+                      <span key={t} style={{ fontFamily:F.body, fontSize:11, color:C.text3 }}>{t}</span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Order Summary */}
+          <div style={{ position:"sticky", top:80, alignSelf:"start" }}>
+            <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:20, padding:22 }}>
+              <h3 style={{ fontFamily:F.head, fontWeight:700, fontSize:16, color:C.text, marginBottom:16 }}>Order Summary</h3>
+              <div style={{ background:C.bg2, borderRadius:12, padding:14, marginBottom:14 }}>
+                <div style={{ fontFamily:F.head, fontWeight:700, fontSize:15, color:C.text }}>{bookingData?.bus?.operator}</div>
+                <div style={{ fontFamily:F.body, fontSize:12, color:C.text2, marginTop:4 }}>{bookingData?.search?.from} → {bookingData?.search?.to}</div>
+                <div style={{ fontFamily:F.body, fontSize:12, color:C.text3, marginTop:2 }}>{bookingData?.bus?.dep} · {bookingData?.search?.date}</div>
+                <div style={{ fontFamily:F.body, fontSize:12, color:C.accent, marginTop:4, fontWeight:600 }}>
+                  Seats: {bookingData?.seats?.join(", ")}
+                </div>
+              </div>
+              {[
+                [`${bookingData?.seats?.length}x Base fare`, `₹${bookingData?.seats?.length * (bookingData?.bus?.price||0)}`],
+                ["Convenience fee", "₹49"],
+                ["GST (5%)", `₹${Math.round((bookingData?.seats?.length||1) * (bookingData?.bus?.price||0) * 0.05)}`],
+                ...(couponApplied ? [["Coupon (BUSGO100)", "-₹100"]] : []),
+              ].map(([k,v])=>(
+                <div key={k} style={{ display:"flex", justifyContent:"space-between", marginBottom:10 }}>
+                  <span style={{ fontFamily:F.body, fontSize:13, color: k.startsWith("Coupon") ? C.green : C.text2 }}>{k}</span>
+                  <span style={{ fontFamily:F.mono, fontSize:13, color: k.startsWith("Coupon") ? C.green : C.text }}>{v}</span>
+                </div>
+              ))}
+              <div style={{ display:"flex", justifyContent:"space-between", paddingTop:12, borderTop:`1px solid ${C.border}`, marginTop:4 }}>
+                <span style={{ fontFamily:F.body, fontWeight:700, fontSize:15, color:C.text }}>Total Payable</span>
+                <span style={{ fontFamily:F.head, fontWeight:800, fontSize:22, color:C.accent }}>₹{total}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ══════════════════════════════════════════════════════════════
+// PAGE 5: CONFIRMATION
+// ══════════════════════════════════════════════════════════════
+function PageConfirmation({ confirmation, setPage }) {
+  const [downloading, setDownloading] = useState(false);
+  const [emailSent, setEmailSent] = useState(false);
+
+  useEffect(()=>{
+    const t = setTimeout(()=>setEmailSent(true), 2500);
+    return ()=>clearTimeout(t);
+  },[]);
+
+  const handleDownload = () => {
+    setDownloading(true);
+    setTimeout(()=>setDownloading(false), 1500);
+  };
+
+  if (!confirmation) return null;
+  const { bus, seats, search, passengers, bookingId, paidAt, total, gateway } = confirmation;
+
+  return (
+    <div style={{ background:C.bg, minHeight:"100vh", padding:"40px 24px" }}>
+      <div style={{ maxWidth:700, margin:"0 auto" }}>
+        {/* Success banner */}
+        <div className="fadeUp" style={{ textAlign:"center", marginBottom:32 }}>
+          <div className="float" style={{ fontSize:64, marginBottom:16 }}>🎉</div>
+          <h1 style={{ fontFamily:F.head, fontWeight:900, fontSize:36, color:C.text }}>Booking Confirmed!</h1>
+          <p style={{ fontFamily:F.body, fontSize:16, color:C.text2, marginTop:8 }}>
+            Your ticket is ready. Have a great journey!
+          </p>
+          {emailSent && (
+            <div style={{ marginTop:12, display:"inline-flex", alignItems:"center", gap:8, background:C.greenDim, border:`1px solid ${C.green}`, borderRadius:99, padding:"8px 18px" }}>
+              <span style={{ fontSize:16 }}>📧</span>
+              <span style={{ fontFamily:F.body, fontSize:13, color:C.green }}>Ticket sent to your email & SMS</span>
+            </div>
+          )}
+        </div>
+
+        {/* Ticket Card */}
+        <div className="fadeUp a2" style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:24, overflow:"hidden", boxShadow:"0 24px 80px rgba(0,0,0,0.5)" }}>
+          {/* Ticket Header */}
+          <div style={{ background:`linear-gradient(135deg, ${bus.color}, ${bus.color}99)`, padding:"24px 28px" }}>
+            <div style={{ display:"flex", justifyContent:"space-between", alignItems:"start" }}>
+              <div>
+                <div style={{ fontFamily:F.head, fontWeight:900, fontSize:24, color:"white" }}>{bus.operator}</div>
+                <div style={{ fontFamily:F.body, fontSize:14, color:"rgba(255,255,255,0.8)", marginTop:4 }}>{bus.type}</div>
+              </div>
+              <div style={{ textAlign:"right" }}>
+                <div style={{ fontFamily:F.mono, fontWeight:700, fontSize:12, color:"rgba(255,255,255,0.7)", letterSpacing:"0.1em" }}>BOOKING ID</div>
+                <div style={{ fontFamily:F.mono, fontWeight:700, fontSize:20, color:"white" }}>{bookingId}</div>
+              </div>
+            </div>
+
+            {/* Journey */}
+            <div style={{ display:"flex", alignItems:"center", gap:20, marginTop:20 }}>
+              <div>
+                <div style={{ fontFamily:F.head, fontWeight:800, fontSize:32, color:"white" }}>{bus.dep}</div>
+                <div style={{ fontFamily:F.body, fontSize:13, color:"rgba(255,255,255,0.8)", marginTop:2 }}>{search?.from}</div>
+              </div>
+              <div style={{ flex:1, textAlign:"center" }}>
+                <div style={{ fontFamily:F.body, fontSize:12, color:"rgba(255,255,255,0.7)" }}>{bus.dur}</div>
+                <div style={{ height:2, background:"rgba(255,255,255,0.3)", margin:"6px 0", position:"relative" }}>
+                  <div style={{ position:"absolute", top:"50%", left:"50%", transform:"translate(-50%,-50%)", background:`linear-gradient(135deg, ${bus.color}, ${bus.color}99)`, padding:"2px 6px", fontSize:16 }}>🚌</div>
+                </div>
+                <div style={{ fontFamily:F.body, fontSize:11, color:"rgba(255,255,255,0.6)" }}>Non-stop</div>
+              </div>
+              <div style={{ textAlign:"right" }}>
+                <div style={{ fontFamily:F.head, fontWeight:800, fontSize:32, color:"white" }}>{bus.arr}</div>
+                <div style={{ fontFamily:F.body, fontSize:13, color:"rgba(255,255,255,0.8)", marginTop:2 }}>{search?.to}</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Ticket tear line */}
+          <div style={{ display:"flex", alignItems:"center", overflow:"hidden" }}>
+            <div style={{ width:24, height:24, borderRadius:"50%", background:C.bg, flexShrink:0, marginLeft:-12 }} />
+            <div style={{ flex:1, borderTop:`2px dashed ${C.border}` }} />
+            <div style={{ width:24, height:24, borderRadius:"50%", background:C.bg, flexShrink:0, marginRight:-12 }} />
+          </div>
+
+          {/* Ticket Body */}
+          <div style={{ padding:28 }}>
+            <div style={{ display:"grid", gridTemplateColumns:"repeat(3, 1fr)", gap:20, marginBottom:24 }}>
+              {[
+                ["📅 Date", search?.date],
+                ["💺 Seats", seats.join(", ")],
+                ["💳 Payment", gateway?.toUpperCase()],
+                ["⏰ Booked At", paidAt?.split(",")[1]?.trim()],
+                ["💰 Amount Paid", `₹${total}`],
+                ["📋 Status", "CONFIRMED ✅"],
+              ].map(([k,v])=>(
+                <div key={k} style={{ background:C.bg2, borderRadius:12, padding:14 }}>
+                  <div style={{ fontFamily:F.body, fontSize:11, color:C.text3, marginBottom:4 }}>{k}</div>
+                  <div style={{ fontFamily:F.mono, fontWeight:600, fontSize:13, color:C.text }}>{v}</div>
+                </div>
+              ))}
+            </div>
+
+            {/* Passengers */}
+            <div style={{ marginBottom:24 }}>
+              <div style={{ fontFamily:F.body, fontWeight:700, fontSize:14, color:C.text2, marginBottom:12 }}>Passengers</div>
+              <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
+                {passengers.map((p,i)=>(
+                  <div key={i} style={{ display:"flex", justifyContent:"space-between", background:C.bg2, borderRadius:10, padding:"12px 16px", alignItems:"center" }}>
+                    <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+                      <div style={{ width:32, height:32, borderRadius:"50%", background:C.accentDim, border:`1.5px solid ${C.accent}`, display:"flex", alignItems:"center", justifyContent:"center", fontFamily:F.mono, fontSize:12, fontWeight:700, color:C.accent }}>{i+1}</div>
+                      <div>
+                        <div style={{ fontFamily:F.body, fontWeight:600, fontSize:14, color:C.text }}>{p.name || "Passenger"}</div>
+                        <div style={{ fontFamily:F.body, fontSize:12, color:C.text3 }}>{p.gender} · {p.age ? `Age ${p.age}` : ""}</div>
+                      </div>
+                    </div>
+                    <Chip small>Seat {p.seat}</Chip>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* QR Code placeholder */}
+            <div style={{ display:"flex", justifyContent:"center", marginBottom:24 }}>
+              <div style={{ background:C.bg2, border:`2px solid ${C.border}`, borderRadius:16, padding:20, textAlign:"center" }}>
+                <div style={{ width:100, height:100, background:`repeating-linear-gradient(0deg, ${C.border} 0, ${C.border} 3px, transparent 3px, transparent 10px), repeating-linear-gradient(90deg, ${C.border} 0, ${C.border} 3px, transparent 3px, transparent 10px)`, borderRadius:8, margin:"0 auto 10px" }} />
+                <div style={{ fontFamily:F.mono, fontSize:11, color:C.text3 }}>Scan to verify ticket</div>
+              </div>
+            </div>
+
+            {/* Actions */}
+            <div style={{ display:"flex", gap:12 }}>
+              <Btn variant="primary" size="lg" loading={downloading} style={{ flex:1 }} onClick={handleDownload}>
+                {downloading ? "Generating PDF..." : "⬇️ Download Ticket"}
+              </Btn>
+              <Btn variant="secondary" size="lg" style={{ flex:1 }}>
+                📤 Share Ticket
+              </Btn>
+            </div>
+
+            <button onClick={()=>setPage("home")} style={{ width:"100%", marginTop:12, background:"transparent", border:"none", cursor:"pointer", fontFamily:F.body, fontSize:13, color:C.text3, textDecoration:"underline" }}>
+              Book another ticket →
+            </button>
+          </div>
+        </div>
+
+        {/* What next */}
+        <div className="fadeUp a4" style={{ marginTop:20, display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:12 }}>
+          {[["📱","Download App","Get live updates"],["🔔","Set Reminder","Board alert 30m before"],["💬","24/7 Support","We're here to help"]].map(([ic,t,d])=>(
+            <div key={t} style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:14, padding:16, textAlign:"center" }}>
+              <div style={{ fontSize:24, marginBottom:8 }}>{ic}</div>
+              <div style={{ fontFamily:F.body, fontWeight:600, fontSize:13, color:C.text }}>{t}</div>
+              <div style={{ fontFamily:F.body, fontSize:11, color:C.text3, marginTop:4 }}>{d}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ══════════════════════════════════════════════════════════════
+// AUTH MODAL
+// ══════════════════════════════════════════════════════════════
+function AuthModal({ mode, onClose, onAuth }) {
+  const [tab, setTab] = useState(mode);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const handle = () => {
+    if (!email || !password) return;
+    setLoading(true);
+    setTimeout(()=>{
+      onAuth({ name: name || "Rahul Mehta", email, phone: phone||"+91 98765 43210", avatar:"👤" });
+      onClose();
+    }, 1200);
+  };
+
+  return (
+    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.8)", backdropFilter:"blur(8px)", zIndex:200, display:"flex", alignItems:"center", justifyContent:"center", padding:20 }}
+      onClick={e=>e.target===e.currentTarget&&onClose()}>
+      <div className="fadeUp" style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:24, padding:32, width:"100%", maxWidth:420, boxShadow:"0 40px 100px rgba(0,0,0,0.6)" }}>
+        {/* Logo */}
+        <div style={{ textAlign:"center", marginBottom:24 }}>
+          <div style={{ width:48, height:48, borderRadius:14, background:C.grad, display:"flex", alignItems:"center", justifyContent:"center", fontSize:24, margin:"0 auto 12px" }}>🚌</div>
+          <div style={{ fontFamily:F.head, fontWeight:900, fontSize:24, background:C.grad, WebkitBackgroundClip:"text", WebkitTextFillColor:"transparent" }}>BusGo</div>
+        </div>
+
+        {/* Tabs */}
+        <div style={{ display:"flex", background:C.bg2, borderRadius:12, padding:4, marginBottom:24 }}>
+          {[["signin","Sign In"],["signup","Sign Up"]].map(([t,l])=>(
+            <button key={t} onClick={()=>setTab(t)} style={{ flex:1, padding:"10px 0", borderRadius:9, border:"none", background: tab===t ? C.card : "transparent", color: tab===t ? C.text : C.text2, fontFamily:F.body, fontWeight:700, fontSize:14, cursor:"pointer", transition:"all 0.2s", boxShadow: tab===t ? "0 2px 8px rgba(0,0,0,0.3)" : "none" }}>
+              {l}
+            </button>
+          ))}
+        </div>
+
+        <div style={{ display:"flex", flexDirection:"column", gap:14 }}>
+          {tab === "signup" && <Input label="Full Name" value={name} onChange={setName} placeholder="Rahul Mehta" icon="👤" />}
+          <Input label="Email" value={email} onChange={setEmail} type="email" placeholder="you@example.com" icon="📧" />
+          {tab === "signup" && <Input label="Mobile Number" value={phone} onChange={setPhone} placeholder="+91 98765 43210" icon="📱" />}
+          <Input label="Password" value={password} onChange={setPassword} type="password" placeholder="••••••••" icon="🔒" />
+        </div>
+
+        {tab === "signin" && (
+          <div style={{ textAlign:"right", marginTop:8 }}>
+            <span style={{ fontFamily:F.body, fontSize:12, color:C.accent, cursor:"pointer" }}>Forgot password?</span>
+          </div>
+        )}
+
+        <Btn variant="primary" size="lg" loading={loading} style={{ width:"100%", marginTop:20 }} onClick={handle}>
+          {tab === "signin" ? "Sign In to BusGo" : "Create Account"}
+        </Btn>
+
+        {/* Divider */}
+        <div style={{ display:"flex", alignItems:"center", gap:12, margin:"20px 0" }}>
+          <div style={{ flex:1, height:1, background:C.border }} />
+          <span style={{ fontFamily:F.body, fontSize:12, color:C.text3 }}>or continue with</span>
+          <div style={{ flex:1, height:1, background:C.border }} />
+        </div>
+
+        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
+          {[["🔵 Google","Google"],["⚫ Apple","Apple"]].map(([ic,l])=>(
+            <button key={l} style={{ padding:"11px 0", background:C.bg2, border:`1.5px solid ${C.border}`, borderRadius:10, color:C.text, fontFamily:F.body, fontWeight:600, fontSize:13, cursor:"pointer" }}>
+              {ic}
+            </button>
+          ))}
+        </div>
+
+        <div style={{ textAlign:"center", marginTop:16, fontFamily:F.body, fontSize:12, color:C.text3 }}>
+          By signing up, you agree to our <span style={{ color:C.accent }}>Terms of Service</span> and <span style={{ color:C.accent }}>Privacy Policy</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ══════════════════════════════════════════════════════════════
+// PAGE: USER PROFILE
+// ══════════════════════════════════════════════════════════════
+function PageProfile({ user, setUser, setPage }) {
+  const [tab, setTab] = useState("trips");
+  const pastBookings = [
+    { id:"BG7X2KP9A1", from:"Bengaluru", to:"Chennai", date:"2026-03-15", operator:"VRL Travels", amount:998, status:"completed" },
+    { id:"BG3MN8LQ72", from:"Chennai", to:"Coimbatore", date:"2026-02-28", operator:"SRS Travels", amount:748, status:"completed" },
+    { id:"BG9PA5TR44", from:"Bengaluru", to:"Goa", date:"2026-04-10", operator:"KSRTC Airavat", amount:1299, status:"cancelled" },
+  ];
+
+  return (
+    <div style={{ background:C.bg, minHeight:"100vh", padding:"32px 24px" }}>
+      <div style={{ maxWidth:900, margin:"0 auto" }}>
+        {/* Profile Header */}
+        <div className="fadeUp" style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:20, padding:28, marginBottom:24, display:"flex", alignItems:"center", gap:20, flexWrap:"wrap" }}>
+          <div style={{ width:80, height:80, borderRadius:"50%", background:C.grad, display:"flex", alignItems:"center", justifyContent:"center", fontSize:36, flexShrink:0 }}>
+            {user.avatar}
+          </div>
+          <div style={{ flex:1 }}>
+            <h2 style={{ fontFamily:F.head, fontWeight:800, fontSize:26, color:C.text }}>{user.name}</h2>
+            <p style={{ fontFamily:F.body, fontSize:14, color:C.text2, marginTop:4 }}>{user.email}</p>
+            <p style={{ fontFamily:F.body, fontSize:13, color:C.text3 }}>{user.phone}</p>
+            <div style={{ display:"flex", gap:8, marginTop:10 }}>
+              <Chip small>🎯 3 Trips</Chip>
+              <Chip small color={C.blue} dim={C.blueDim}>💎 BusGo Plus Member</Chip>
+            </div>
+          </div>
+          <Btn variant="ghost" size="sm">Edit Profile</Btn>
+        </div>
+
+        {/* Stats */}
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(4, 1fr)", gap:14, marginBottom:24 }}>
+          {[["3","Total Trips","🚌"],["2","Completed","✅"],["1","Cancelled","❌"],["₹3,045","Total Spent","💰"]].map(([v,l,ic])=>(
+            <div key={l} style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:14, padding:18, textAlign:"center" }}>
+              <div style={{ fontSize:22, marginBottom:6 }}>{ic}</div>
+              <div style={{ fontFamily:F.head, fontWeight:800, fontSize:22, color:C.text }}>{v}</div>
+              <div style={{ fontFamily:F.body, fontSize:12, color:C.text3, marginTop:4 }}>{l}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* Tabs */}
+        <div style={{ display:"flex", gap:4, background:C.card, border:`1px solid ${C.border}`, borderRadius:14, padding:6, marginBottom:20 }}>
+          {[["trips","My Trips"],["saved","Saved Routes"],["wallet","Wallet & Offers"],["settings","Settings"]].map(([t,l])=>(
+            <button key={t} onClick={()=>setTab(t)} style={{ flex:1, padding:"10px 0", borderRadius:10, border:"none", background: tab===t ? C.bg3 : "transparent", color: tab===t ? C.text : C.text2, fontFamily:F.body, fontWeight:600, fontSize:13, cursor:"pointer", transition:"all 0.15s" }}>
+              {l}
+            </button>
+          ))}
+        </div>
+
+        {tab === "trips" && (
+          <div style={{ display:"flex", flexDirection:"column", gap:12 }}>
+            {pastBookings.map(b=>(
+              <div key={b.id} style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:16, padding:20, display:"flex", justifyContent:"space-between", alignItems:"center", flexWrap:"wrap", gap:12 }}>
+                <div>
+                  <div style={{ fontFamily:F.body, fontWeight:700, fontSize:15, color:C.text }}>{b.from} → {b.to}</div>
+                  <div style={{ fontFamily:F.body, fontSize:13, color:C.text2, marginTop:3 }}>{b.operator} · {b.date}</div>
+                  <div style={{ fontFamily:F.mono, fontSize:11, color:C.text3, marginTop:3 }}>{b.id}</div>
+                </div>
+                <div style={{ display:"flex", alignItems:"center", gap:12 }}>
+                  <span style={{ fontFamily:F.head, fontWeight:800, fontSize:18, color:C.text }}>₹{b.amount}</span>
+                  <Chip small color={b.status==="completed"?C.green:C.red} dim={b.status==="completed"?C.greenDim:`${C.red}20`}>
+                    {b.status === "completed" ? "✅ Completed" : "❌ Cancelled"}
+                  </Chip>
+                  {b.status === "completed" && <Btn variant="ghost" size="sm">Download</Btn>}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {tab === "wallet" && (
+          <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:16, padding:24 }}>
+            <div style={{ background:`linear-gradient(135deg, #F97316, #EF4444)`, borderRadius:14, padding:24, marginBottom:20 }}>
+              <div style={{ fontFamily:F.body, fontSize:13, color:"rgba(255,255,255,0.8)" }}>BusGo Wallet</div>
+              <div style={{ fontFamily:F.head, fontWeight:900, fontSize:36, color:"white", marginTop:6 }}>₹0.00</div>
+              <div style={{ fontFamily:F.body, fontSize:12, color:"rgba(255,255,255,0.7)", marginTop:4 }}>Add money to get exclusive cashback</div>
+            </div>
+            <h3 style={{ fontFamily:F.body, fontWeight:700, fontSize:15, color:C.text, marginBottom:14 }}>Available Offers</h3>
+            {[["BUSGO100","₹100 off on bookings above ₹500","Valid till 30 Apr"],["FIRSTRIDE","20% off on your first booking","New users only"],["WEEKEND50","₹50 off on weekend travel","Fri–Sun only"]].map(([code,desc,validity])=>(
+              <div key={code} style={{ background:C.bg2, border:`1px dashed ${C.accent}`, borderRadius:12, padding:16, marginBottom:10, display:"flex", justifyContent:"space-between", alignItems:"center" }}>
+                <div>
+                  <div style={{ fontFamily:F.mono, fontWeight:700, fontSize:14, color:C.accent }}>{code}</div>
+                  <div style={{ fontFamily:F.body, fontSize:13, color:C.text, marginTop:2 }}>{desc}</div>
+                  <div style={{ fontFamily:F.body, fontSize:11, color:C.text3, marginTop:2 }}>{validity}</div>
+                </div>
+                <Btn variant="ghost" size="sm">Copy</Btn>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {tab === "settings" && (
+          <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:16, padding:24 }}>
+            <div style={{ display:"flex", flexDirection:"column", gap:12 }}>
+              {[["🔔","Notifications","Manage alerts and booking updates"],["🔒","Security","Change password, 2FA"],["💳","Payment Methods","Saved cards and UPI"],["📋","Terms & Privacy","Legal information"]].map(([ic,t,d])=>(
+                <div key={t} style={{ display:"flex", alignItems:"center", gap:16, padding:16, background:C.bg2, borderRadius:12, cursor:"pointer", border:`1px solid ${C.border}` }}>
+                  <span style={{ fontSize:24 }}>{ic}</span>
+                  <div style={{ flex:1 }}>
+                    <div style={{ fontFamily:F.body, fontWeight:600, fontSize:14, color:C.text }}>{t}</div>
+                    <div style={{ fontFamily:F.body, fontSize:12, color:C.text3 }}>{d}</div>
+                  </div>
+                  <span style={{ color:C.text3 }}>›</span>
+                </div>
+              ))}
+              <button onClick={()=>{ setUser(null); setPage("home"); }} style={{ marginTop:8, background:`${C.red}15`, border:`1px solid ${C.red}40`, borderRadius:12, padding:16, color:C.red, fontFamily:F.body, fontWeight:600, fontSize:14, cursor:"pointer" }}>
+                🚪 Sign Out
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ══════════════════════════════════════════════════════════════
+// OPERATORS PAGE (bonus page)
+// ══════════════════════════════════════════════════════════════
+function PageOperators() {
+  return (
+    <div style={{ background:C.bg, minHeight:"100vh", padding:"48px 24px" }}>
+      <div style={{ maxWidth:1100, margin:"0 auto" }}>
+        <div style={{ textAlign:"center", marginBottom:48 }}>
+          <h1 style={{ fontFamily:F.head, fontWeight:900, fontSize:40, color:C.text }}>
+            Partner with <span style={{ background:C.grad, WebkitBackgroundClip:"text", WebkitTextFillColor:"transparent" }}>BusGo</span>
+          </h1>
+          <p style={{ fontFamily:F.body, fontSize:16, color:C.text2, marginTop:12, maxWidth:540, margin:"12px auto 0" }}>
+            Reach millions of travellers. Manage your fleet, routes, and bookings from a single powerful dashboard.
+          </p>
+          <Btn variant="primary" size="xl" style={{ marginTop:24 }}>Register as Operator →</Btn>
+        </div>
+
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:20, marginBottom:48 }}>
+          {[["📊","Smart Dashboard","Real-time booking analytics, revenue tracking, and occupancy reports all in one place."],["🗺️","Route Management","Add, edit, and manage unlimited routes with dynamic pricing tools."],["💸","Fast Payouts","Automated weekly settlements directly to your bank account."],["🎫","Digital Ticketing","QR-code enabled e-tickets. No paperwork, no hassle."],["📱","Driver App","Mobile app for drivers: manifests, alerts, and navigation built in."],["🛡️","Fraud Protection","Advanced fraud detection protects your revenue 24/7."]].map(([ic,t,d])=>(
+            <div key={t} className="hover-lift" style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:18, padding:26 }}>
+              <div style={{ fontSize:36, marginBottom:14 }}>{ic}</div>
+              <div style={{ fontFamily:F.head, fontWeight:700, fontSize:17, color:C.text, marginBottom:8 }}>{t}</div>
+              <div style={{ fontFamily:F.body, fontSize:13, color:C.text2, lineHeight:1.7 }}>{d}</div>
+            </div>
+          ))}
+        </div>
+
+        <div style={{ background:C.card, border:`1px solid ${C.border}`, borderRadius:20, padding:32 }}>
+          <h2 style={{ fontFamily:F.head, fontWeight:800, fontSize:26, color:C.text, marginBottom:24 }}>Our Operator Network</h2>
+          <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(280px,1fr))", gap:14 }}>
+            {OPERATORS.map((op,i)=>(
+              <div key={i} style={{ background:C.bg2, border:`1px solid ${C.border}`, borderRadius:14, padding:18, display:"flex", justifyContent:"space-between", alignItems:"center" }}>
+                <div style={{ display:"flex", alignItems:"center", gap:12 }}>
+                  <span style={{ fontSize:28 }}>{op.icon}</span>
+                  <div>
+                    <div style={{ fontFamily:F.body, fontWeight:700, fontSize:15, color:C.text }}>{op.name}</div>
+                    <StarRow rating={op.rating} />
+                  </div>
+                </div>
+                <Chip small>{op.routes} routes</Chip>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ══════════════════════════════════════════════════════════════
+// APP ROOT
+// ══════════════════════════════════════════════════════════════
+export default function App() {
+  const [page, setPage] = useState("home");
+  const [search, setSearch] = useState({ from:"Bengaluru", to:"Chennai", date:"2026-04-25", passengers:"1" });
+  const [selectedBus, setSelectedBus] = useState(null);
+  const [bookingData, setBookingData] = useState(null);
+  const [confirmation, setConfirmation] = useState(null);
+  const [user, setUser] = useState(null);
+  const [authOpen, setAuthOpen] = useState(null);
+
+  return (
+    <div style={{ fontFamily:F.body, background:C.bg, color:C.text }}>
+      <FontLink />
+      <Navbar page={page} setPage={setPage} user={user} setUser={setUser} setAuthOpen={setAuthOpen} />
+
+      {page === "home" && <PageHome setPage={setPage} setSearch={setSearch} />}
+      {page === "results" && <PageResults search={search} setPage={setPage} setSelectedBus={setSelectedBus} />}
+      {page === "seats" && <PageSeats bus={selectedBus} search={search} setPage={setPage} setBookingData={setBookingData} />}
+      {page === "checkout" && <PageCheckout bookingData={bookingData} setPage={setPage} setConfirmation={setConfirmation} user={user} />}
+      {page === "confirmation" && <PageConfirmation confirmation={confirmation} setPage={setPage} />}
+      {page === "profile" && user && <PageProfile user={user} setUser={setUser} setPage={setPage} />}
+      {page === "operators" && <PageOperators />}
+
+      {authOpen && (
+        <AuthModal mode={authOpen} onClose={()=>setAuthOpen(null)} onAuth={u=>{ setUser(u); setAuthOpen(null); }} />
+      )}
+    </div>
+  );
+}
